@@ -1729,6 +1729,7 @@
       el.classList.add('show');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      el.onclick = () => { clearTimeout(toastTimer); el.classList.remove('show'); };
     }
 
     let audioCtx;
@@ -2145,14 +2146,25 @@
         renderTasbih();
       }
     });
+    let tasbihResetArmed = false, tasbihResetTimer = null;
     $('tasbihResetBtn').addEventListener('click', () => {
       if (state.tasbihCurrent === 0) return;
-      if (confirm('تصفير عدّاد الجولة الحالية؟ (يبقى الإجمالي الكلي محفوظاً)')) {
-        state.tasbihCurrent = 0;
-        state.zahraStep = 0;
-        saveState();
-        renderTasbih();
+      const btn = $('tasbihResetBtn');
+      if (!tasbihResetArmed) {
+        tasbihResetArmed = true;
+        btn.textContent = 'متأكد؟ دوس تاني للتصفير';
+        clearTimeout(tasbihResetTimer);
+        tasbihResetTimer = setTimeout(() => { tasbihResetArmed = false; btn.textContent = '↻ تصفير الجولة'; }, 3000);
+        return;
       }
+      clearTimeout(tasbihResetTimer);
+      tasbihResetArmed = false;
+      btn.textContent = '↻ تصفير الجولة';
+      state.tasbihCurrent = 0;
+      state.zahraStep = 0;
+      saveState();
+      renderTasbih();
+      toast('تم تصفير الجولة ✓');
     });
     $('tasbihShareBtn').addEventListener('click', () => {
       const { phrase } = getTasbihPhraseAndTarget();
@@ -3231,8 +3243,10 @@
         $('togVib').addEventListener('click', () => { state.vibrate = !state.vibrate; saveState(); openNamedModal('settings'); });
         $('methodSelect').addEventListener('change', async () => { state.method = +$('methodSelect').value; saveState(); await loadPrayerTimes(true); toast('تم تحديث طريقة الحساب ✓'); });
         $('clearCacheBtn').addEventListener('click', () => { state.surahCache = {}; localStorage.removeItem('adhkar_surah_meta'); saveState(); toast('تم تنظيف ذاكرة السور'); });
-        $('resetTodayBtn').addEventListener('click', () => {
-          if (confirm('تصفير عدادات أذكار اليوم؟')) { state.adhkarCounts = {}; state.todayCount = 0; saveState(); updateStatsUI(); toast('تم التصفير'); }
+        let resetTodayArmed = false;
+        $('resetTodayBtn').addEventListener('click', e => {
+          if (!resetTodayArmed) { resetTodayArmed = true; e.target.textContent = 'متأكد؟ دوس تاني للتصفير'; setTimeout(() => { resetTodayArmed = false; e.target.textContent = 'تصفير أذكار اليوم'; }, 3000); return; }
+          state.adhkarCounts = {}; state.todayCount = 0; saveState(); updateStatsUI(); toast('تم التصفير');
         });
       }
     }
