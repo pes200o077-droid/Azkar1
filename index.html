@@ -17,7 +17,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icon-180.png" />
 
-  <!-- Open Graph (WhatsApp, Telegram, Facebook) -->
+  <!-- Open Graph (WhatsApp, Telegram, Facebook) — SOSTITUISCI USERNAME e REPO -->
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="ar_AR" />
   <meta property="og:site_name" content="أذكار" />
@@ -366,6 +366,14 @@
     }
     .quick-item .qi-title { font-weight: 700; font-size: 13.5px; }
     .quick-item .qi-sub { font-size: 11px; color: var(--text-muted); }
+
+    .radio-live-dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#e5484d; margin-inline-end:6px; animation:radioPulse 1.6s infinite; }
+    @keyframes radioPulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+    .radio-play-btn { width:84px; height:84px; border-radius:50%; border:2px solid var(--border-strong); background:linear-gradient(145deg,var(--glow),var(--surface)); color:var(--accent); font-size:34px; cursor:pointer; }
+    .radio-mini { position:fixed; inset-inline:12px; bottom:calc(76px + env(safe-area-inset-bottom)); z-index:60; display:none; align-items:center; gap:10px; padding:10px 12px; border-radius:18px; border:1px solid var(--border-strong); background:var(--surface); box-shadow:0 10px 30px rgba(0,0,0,.35); }
+    .radio-mini.show { display:flex; }
+    .radio-mini button { border:none; background:var(--surface-soft); color:var(--text); border-radius:12px; padding:8px 12px; cursor:pointer; font-family:inherit; font-weight:700; }
+    @media (min-width:900px){ .radio-mini{ inset-inline:auto; inset-inline-start:24px; bottom:24px; min-width:340px; } }
     .install-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-color: var(--border-strong); padding: 10px 14px; }
     .install-card[hidden] { display: none; }
     .install-title { font-weight: 800; color: var(--accent); font-size: 14px; }
@@ -1131,6 +1139,7 @@
             <button class="quick-item" data-open-modal="articles"><span class="qi-icon">📰</span><span><div class="qi-title">مقالات نافعة</div><div class="qi-sub">تجدّد الإيمان</div></span></button>
             <button class="quick-item wide" data-open-modal="ibtihalat"><span class="qi-icon">🎙️</span><span><div class="qi-title">ابتهالات خاشعة</div><div class="qi-sub">طوبار والنقشبندي — منها «الضحى من نور من؟»</div></span></button>
             <button class="quick-item wide3" data-open-modal="allahNames"><span class="qi-icon">✨</span><span><div class="qi-title">أسماء الله الحسنى</div><div class="qi-sub">٩٩ اسماً بمعانيها — «من أحصاها دخل الجنة»</div></span></button>
+            <button class="quick-item wide3" data-open-modal="quranRadio"><span class="qi-icon">📻</span><span><div class="qi-title">إذاعة القرآن الكريم من القاهرة</div><div class="qi-sub"><span class="radio-live-dot"></span>بث مباشر على مدار الساعة — 98.2 FM</div></span></button>
           </div>
 
         </section>
@@ -1327,6 +1336,12 @@
     </div>
   </div>
 
+  <div class="radio-mini" id="radioMini" role="region" aria-label="مشغل إذاعة القرآن الكريم">
+    <span style="font-size:22px;">📻</span>
+    <span style="flex:1;min-width:0;"><div style="font-weight:800;font-size:13px;">إذاعة القرآن الكريم من القاهرة</div><div class="muted-note" id="radioMiniStatus">بث مباشر</div></span>
+    <button id="radioMiniToggle" aria-label="تشغيل أو إيقاف الإذاعة">⏸</button>
+    <button id="radioMiniStop" aria-label="إيقاف الإذاعة نهائياً">✕</button>
+  </div>
   <div class="toast" id="toast"></div>
 
   <script>
@@ -2778,8 +2793,134 @@
       sheetStartY = 0;
     }, { passive: true });
 
+
+    // ===== QURAN RADIO CAIRO (live, auto-reconnect) =====
+    const RADIO_STREAM = 'https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8';
+    const radioAudio = new Audio();
+    radioAudio.preload = 'none';
+    let radioHls = null, radioWanted = false, radioRetries = 0, radioRetryTimer = null, radioSleepTimer = null, radioLastTime = 0, radioStallChecks = 0;
+
+    function radioSetStatus(text) {
+      const a = $('radioStatus'); if (a) a.textContent = text;
+      const b = $('radioMiniStatus'); if (b) b.textContent = text;
+      const play = $('radioPlayBtn'); if (play) play.textContent = radioWanted && !radioAudio.paused ? '⏸' : '▶';
+      const mini = $('radioMiniToggle'); if (mini) mini.textContent = radioWanted && !radioAudio.paused ? '⏸' : '▶';
+      const bar = $('radioMini'); if (bar) bar.classList.toggle('show', radioWanted);
+    }
+    function radioLoadHlsLib() {
+      return new Promise((resolve, reject) => {
+        if (window.Hls) return resolve();
+        const sc = document.createElement('script');
+        sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js';
+        sc.onload = resolve; sc.onerror = reject;
+        document.head.appendChild(sc);
+      });
+    }
+    async function radioStart() {
+      radioWanted = true;
+      radioSetStatus('⏳ جاري الاتصال بالبث المباشر…');
+      try {
+        if (radioAudio.canPlayType('application/vnd.apple.mpegurl')) {
+          if (!radioAudio.src) radioAudio.src = RADIO_STREAM;
+        } else {
+          await radioLoadHlsLib();
+          if (!window.Hls || !Hls.isSupported()) throw new Error('hls unsupported');
+          if (!radioHls) {
+            radioHls = new Hls({ liveSyncDurationCount: 3, maxBufferLength: 30, backBufferLength: 0 });
+            radioHls.on(Hls.Events.ERROR, (ev, data) => {
+              if (!radioWanted || !data.fatal) return;
+              if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { radioSetStatus('⏳ انقطع الاتصال — إعادة اتصال تلقائية…'); radioHls.startLoad(); }
+              else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { radioHls.recoverMediaError(); }
+              else radioScheduleRetry();
+            });
+            radioHls.loadSource(RADIO_STREAM);
+            radioHls.attachMedia(radioAudio);
+          } else radioHls.startLoad();
+        }
+        await radioAudio.play();
+        radioRetries = 0;
+        radioSetStatus('🔴 بث مباشر الآن — إذاعة القرآن الكريم من القاهرة');
+        if ('mediaSession' in navigator) {
+          navigator.mediaSession.metadata = new MediaMetadata({ title: 'إذاعة القرآن الكريم من القاهرة', artist: 'بث مباشر 98.2 FM', album: 'أذكار' });
+          navigator.mediaSession.setActionHandler('play', () => radioStart());
+          navigator.mediaSession.setActionHandler('pause', () => radioPause());
+          navigator.mediaSession.setActionHandler('stop', () => radioStop());
+        }
+      } catch (e) {
+        radioScheduleRetry();
+      }
+    }
+    function radioScheduleRetry() {
+      if (!radioWanted) return;
+      radioRetries++;
+      const wait = Math.min(30000, 2000 * radioRetries);
+      radioSetStatus('⏳ البث متعثر — هنحاول تاني تلقائياً خلال ثواني…');
+      clearTimeout(radioRetryTimer);
+      radioRetryTimer = setTimeout(() => { if (radioWanted) { radioResetSource(); radioStart(); } }, wait);
+    }
+    function radioResetSource() {
+      try { if (radioHls) { radioHls.destroy(); radioHls = null; } } catch (e) {}
+      radioAudio.removeAttribute('src'); radioAudio.load();
+    }
+    function radioPause() {
+      radioWanted = false;
+      clearTimeout(radioRetryTimer);
+      radioAudio.pause();
+      if (radioHls) radioHls.stopLoad();
+      radioSetStatus('⏸ متوقفة مؤقتاً — دوس تشغيل للرجوع للبث المباشر');
+      const bar = $('radioMini'); if (bar) bar.classList.add('show');
+    }
+    function radioStop() {
+      radioWanted = false;
+      clearTimeout(radioRetryTimer); clearTimeout(radioSleepTimer);
+      radioAudio.pause(); radioResetSource();
+      radioSetStatus('البث متوقف');
+      const bar = $('radioMini'); if (bar) bar.classList.remove('show');
+    }
+    radioAudio.addEventListener('playing', () => { radioRetries = 0; radioSetStatus('🔴 بث مباشر الآن — إذاعة القرآن الكريم من القاهرة'); });
+    radioAudio.addEventListener('waiting', () => { if (radioWanted) radioSetStatus('⏳ جاري التحميل…'); });
+    radioAudio.addEventListener('error', () => { if (radioWanted) radioScheduleRetry(); });
+    radioAudio.addEventListener('ended', () => { if (radioWanted) radioScheduleRetry(); });
+    // Watchdog: if playback time stops advancing while wanted, reconnect to live edge.
+    setInterval(() => {
+      if (!radioWanted || radioAudio.paused) { radioStallChecks = 0; radioLastTime = radioAudio.currentTime; return; }
+      if (Math.abs(radioAudio.currentTime - radioLastTime) < 0.1) {
+        radioStallChecks++;
+        if (radioStallChecks >= 3) { radioStallChecks = 0; radioResetSource(); radioStart(); }
+      } else radioStallChecks = 0;
+      radioLastTime = radioAudio.currentTime;
+    }, 5000);
+    document.addEventListener('online', () => { if (radioWanted && radioAudio.paused) radioStart(); });
+    $('radioMiniToggle').addEventListener('click', () => { radioWanted && !radioAudio.paused ? radioPause() : radioStart(); });
+    $('radioMiniStop').addEventListener('click', radioStop);
+
     function openNamedModal(name) {
-      if (name === 'prayers') {
+      if (name === 'quranRadio') {
+        openModal('إذاعة القرآن الكريم من القاهرة 📻', `
+          <div style="text-align:center;padding:8px 4px 4px;">
+            <div style="font-family:'Amiri',serif;font-size:24px;font-weight:700;line-height:1.8;">إذاعة القرآن الكريم من القاهرة</div>
+            <div class="muted-note" style="margin-bottom:14px;"><span class="radio-live-dot"></span>بث مباشر على مدار الساعة — 98.2 FM<br>تلاوات وبرامج دينية من إذاعة القاهرة، من المصدر الرسمي للإذاعة</div>
+            <button class="radio-play-btn" id="radioPlayBtn" aria-label="تشغيل أو إيقاف بث الإذاعة">${radioWanted && !radioAudio.paused ? '⏸' : '▶'}</button>
+            <div id="radioStatus" style="margin-top:14px;font-weight:700;">${radioWanted && !radioAudio.paused ? '🔴 بث مباشر الآن — إذاعة القرآن الكريم من القاهرة' : 'دوس تشغيل وهيبدأ البث المباشر على طول'}</div>
+            <div class="muted-note" style="margin-top:10px;line-height:1.9;">البث بيكمل وانت بتتنقل في الصفحة، ولو النت قطع ورجع هيعيد الاتصال لوحده ويرجع للحظة المباشرة. محتاج اتصال إنترنت.</div>
+            <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:14px;">
+              <button class="soft-btn" data-radio-sleep="15">مؤقت نوم ١٥ دقيقة</button>
+              <button class="soft-btn" data-radio-sleep="30">٣٠ دقيقة</button>
+              <button class="soft-btn" data-radio-sleep="60">ساعة</button>
+              <button class="soft-btn" id="radioSleepOff">إلغاء المؤقت</button>
+            </div>
+          </div>`);
+        $('radioPlayBtn').addEventListener('click', () => {
+          if (radioWanted && !radioAudio.paused) radioPause(); else radioStart();
+        });
+        $('modalBody').querySelectorAll('[data-radio-sleep]').forEach(b => b.addEventListener('click', () => {
+          clearTimeout(radioSleepTimer);
+          const mins = +b.dataset.radioSleep;
+          radioSleepTimer = setTimeout(radioStop, mins * 60000);
+          toast('هيتوقف البث بعد ' + mins + ' دقيقة إن شاء الله');
+        }));
+        $('radioSleepOff').addEventListener('click', () => { clearTimeout(radioSleepTimer); toast('تم إلغاء مؤقت النوم'); });
+      } else if (name === 'prayers') {
         if (!currentTimings) currentTimings = approxPrayers(state.city.lat, state.city.lon);
         const nextP = getNextPrayer(currentTimings);
         const q = calcQibla(state.city.lat, state.city.lon);
