@@ -2244,6 +2244,7 @@
           navigator.mediaSession.setActionHandler('play', () => { if (nowAudio) nowAudio.play().catch(()=>{}); });
           navigator.mediaSession.setActionHandler('pause', () => { if (nowAudio) nowAudio.pause(); });
           navigator.mediaSession.setActionHandler('stop', () => { if (nowAudio) { nowAudio.pause(); } const b=$('radioMini'); if(b) b.classList.remove('show'); });
+          try { if (isFinite(audio.duration) && audio.duration > 0) navigator.mediaSession.setPositionState({ duration: audio.duration, playbackRate: audio.playbackRate || 1, position: Math.min(audio.currentTime, audio.duration) }); } catch(e) {}
           navigator.mediaSession.setActionHandler('seekbackward', () => { if (nowAudio && isFinite(nowAudio.duration)) nowAudio.currentTime = Math.max(0, nowAudio.currentTime - 10); });
           navigator.mediaSession.setActionHandler('seekforward', () => { if (nowAudio && isFinite(nowAudio.duration)) nowAudio.currentTime = Math.min(nowAudio.duration, nowAudio.currentTime + 10); });
         } catch (e) {}
@@ -2259,6 +2260,7 @@
       audio.addEventListener('pause', () => { if (nowAudio === audio) { const t = $('radioMiniToggle'); if (t) t.textContent = '▶'; } });
       audio.addEventListener('ended', () => { if (nowAudio === audio) { const b = $('radioMini'); if (b) b.classList.remove('show'); } });
     }
+    [audioEl, kursiAudio, ibtihalAudio, namesAudio].forEach(a => { a.style.display='none'; document.body.appendChild(a); });
     hookBackgroundAudio(audioEl, () => currentSurah ? (currentSurah.name + (playingIdx >= 0 ? ' — آية ' + (playingIdx + 1) : '')) : 'القرآن الكريم', 'تلاوة قرآنية');
     hookBackgroundAudio(kursiAudio, () => 'آية الكرسي', 'سورة البقرة — آية ٢٥٥');
     hookBackgroundAudio(ibtihalAudio, () => ibtihalCurrent >= 0 && typeof IBTIHALAT !== 'undefined' ? IBTIHALAT[ibtihalCurrent].title : 'ابتهالات خاشعة', 'ابتهالات');
@@ -2830,7 +2832,7 @@
 
     // ===== QURAN RADIO CAIRO (live, auto-reconnect) =====
     const RADIO_STREAM = 'https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8';
-    const radioAudio = new Audio();
+    const radioAudio = new Audio(); radioAudio.style.display='none'; document.body.appendChild(radioAudio);
     radioAudio.preload = 'none';
     let radioHls = null, radioWanted = false, radioRetries = 0, radioRetryTimer = null, radioSleepTimer = null, radioLastTime = 0, radioStallChecks = 0;
 
