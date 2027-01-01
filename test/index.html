@@ -2240,7 +2240,7 @@
       }
       if ('mediaSession' in navigator) {
         try {
-          navigator.mediaSession.metadata = new MediaMetadata({ title, artist: artist || 'أذكار', album: 'أذكار — خذ دقيقة لذكر الله', artwork: [{ src: './icon-512.png', sizes: '512x512', type: 'image/png' }] });
+          navigator.mediaSession.playbackState = 'playing'; navigator.mediaSession.metadata = new MediaMetadata({ title, artist: artist || 'أذكار', album: 'أذكار — خذ دقيقة لذكر الله', artwork: [{ src: 'https://pes200o077-droid.github.io/Azkar1/icon-512.png', sizes: '512x512', type: 'image/png' }] });
           navigator.mediaSession.setActionHandler('play', () => { if (nowAudio) nowAudio.play().catch(()=>{}); });
           navigator.mediaSession.setActionHandler('pause', () => { if (nowAudio) nowAudio.pause(); });
           navigator.mediaSession.setActionHandler('stop', () => { if (nowAudio) { nowAudio.pause(); } const b=$('radioMini'); if(b) b.classList.remove('show'); });
@@ -2875,7 +2875,7 @@
         radioRetries = 0;
         radioSetStatus('🔴 بث مباشر الآن — إذاعة القرآن الكريم من القاهرة');
         if ('mediaSession' in navigator) {
-          navigator.mediaSession.metadata = new MediaMetadata({ title: 'إذاعة القرآن الكريم من القاهرة', artist: 'بث مباشر 98.2 FM', album: 'أذكار' });
+          navigator.mediaSession.playbackState = 'playing'; navigator.mediaSession.metadata = new MediaMetadata({ title: 'إذاعة القرآن الكريم من القاهرة', artist: 'بث مباشر 98.2 FM', album: 'أذكار', artwork: [{ src: 'https://pes200o077-droid.github.io/Azkar1/icon-512.png', sizes: '512x512', type: 'image/png' }] });
           navigator.mediaSession.setActionHandler('play', () => radioStart());
           navigator.mediaSession.setActionHandler('pause', () => radioPause());
           navigator.mediaSession.setActionHandler('stop', () => radioStop());
